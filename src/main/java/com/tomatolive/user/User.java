@@ -27,6 +27,8 @@ public class User {
         this.role = role;
     }
 
+    public Double getLat() { return lat; }
+    public Double getLng() { return lng; }
     public Long getId() { return id; }
     public String getPasswordHash() { return passwordHash; }
     public Role getRole() { return role; }

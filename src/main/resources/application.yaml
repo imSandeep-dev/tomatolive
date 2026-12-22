@@ -18,3 +18,4 @@ springdoc:
 app:
   jwt-secret: ${JWT_SECRET:local-dev-secret-change-me-32-bytes-min}
   eval-enabled: ${EVAL_ENABLED:false}
+  webhook-secret: ${WEBHOOK_SECRET:whsec_aiopen_r2_test}
