@@ -3,15 +3,23 @@ package com.tomatolive.order;
 import com.tomatolive.common.ApiException;
 import java.time.Instant;
 import java.util.Objects;
+
+import com.tomatolive.dispatch.DispatchQueue;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.*;
 
 @Service
 public class OrderService {
-    private final OrderRepository orders;
 
-    OrderService(OrderRepository orders) { this.orders = orders; }
+    private final OrderRepository orders;
+    private final DispatchQueue queue;
+
+    OrderService(OrderRepository orders, DispatchQueue queue) {
+        this.orders = orders;
+        this.queue = queue;
+    }
 
     @Transactional
     public FoodOrder changeStatus(Long id, OrderStatus next, Long userId, String role) {
@@ -48,8 +56,12 @@ public class OrderService {
             throw new ApiException(HttpStatus.CONFLICT, "Payment not received");
 
         o.status = next;
-        if (next == OrderStatus.READY) o.readyAt = Instant.now();
-        return o;
+        if (next == OrderStatus.READY) {
+            o.readyAt = Instant.now();
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override public void afterCommit() { queue.push(id); }
+            });
+        }        return o;
     }
 
     public void requireAccess(FoodOrder o, Long userId, String role) {

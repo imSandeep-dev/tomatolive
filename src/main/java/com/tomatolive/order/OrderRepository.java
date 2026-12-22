@@ -1,7 +1,9 @@
 package com.tomatolive.order;
 
+import com.tomatolive.dispatch.OfferStatus;
 import jakarta.persistence.LockModeType;
-import java.util.Optional;
+import java.time.Instant;
+import java.util.*;
 import org.springframework.data.jpa.repository.*;
 
 public interface OrderRepository extends JpaRepository<FoodOrder, Long> {
@@ -10,4 +12,13 @@ public interface OrderRepository extends JpaRepository<FoodOrder, Long> {
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select o from FoodOrder o where o.id = :id")
     Optional<FoodOrder> lockById(Long id);
+
+    long countByRiderIdAndStatusIn(Long riderId, Collection<OrderStatus> statuses);
+
+    @Query("""
+        select o.id from FoodOrder o
+        where o.status = :ready and o.riderId is null
+          and not exists (select 1 from Offer f where f.orderId = o.id
+                          and f.status = :offered and f.expiresAt > :now)""")
+    List<Long> findDispatchable(OrderStatus ready, OfferStatus offered, Instant now);
 }
