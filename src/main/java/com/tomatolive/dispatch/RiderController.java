@@ -3,6 +3,7 @@ package com.tomatolive.dispatch;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.tomatolive.common.ApiException;
 import com.tomatolive.location.LocationService;
+import com.tomatolive.tracking.TrackingService;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.*;
 import java.time.Instant;
@@ -22,9 +23,11 @@ public class RiderController {
     private final LocationService location;
     private final OfferRepository offers;
     private final DispatchService dispatch;
+    private final TrackingService tracking;
 
-    RiderController(LocationService location, OfferRepository offers, DispatchService dispatch) {
+    RiderController(LocationService location, OfferRepository offers, DispatchService dispatch, TrackingService tracking) {
         this.location = location; this.offers = offers; this.dispatch = dispatch;
+        this.tracking = tracking;
     }
 
     @PostMapping("/location")
@@ -32,6 +35,7 @@ public class RiderController {
                              @Valid @RequestBody Location body) {
         self(jwt, id);
         location.update(id, body.lat(), body.lng());
+        tracking.onLocation(id);
         return Map.of("status", "ok");
     }
 

@@ -5,6 +5,7 @@ import static com.tomatolive.order.OrderStatus.*;
 import com.tomatolive.common.ApiException;
 import com.tomatolive.location.LocationService;
 import com.tomatolive.order.*;
+import com.tomatolive.tracking.TrackingService;
 import com.tomatolive.user.UserRepository;
 import java.time.Instant;
 import java.util.*;
@@ -30,12 +31,14 @@ public class DispatchService {
     private final LocationService location;
     private final DispatchQueue queue;
     private final TransactionTemplate tx;
+    private final TrackingService tracking;
 
     DispatchService(OrderRepository orders, OfferRepository offers, UserRepository users,
-                    LocationService location, DispatchQueue queue, PlatformTransactionManager tm) {
+                    LocationService location, DispatchQueue queue, PlatformTransactionManager tm, TrackingService tracking) {
         this.orders = orders; this.offers = offers; this.users = users;
         this.location = location; this.queue = queue;
         this.tx = new TransactionTemplate(tm);
+        this.tracking = tracking;
     }
 
     @EventListener(ApplicationReadyEvent.class)
@@ -100,6 +103,8 @@ public class DispatchService {
             throw new ApiException(HttpStatus.CONFLICT, "Order already taken");
         offer.status = OfferStatus.ACCEPTED;
         order.riderId = riderId;
+        order.assignedAt = Instant.now();
+        tracking.publishAfterCommit(order.id);
         return order.id;
     }
 

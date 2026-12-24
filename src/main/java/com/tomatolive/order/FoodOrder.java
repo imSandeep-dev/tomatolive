@@ -23,4 +23,5 @@ public class FoodOrder {
     public Double pickupLat, pickupLng, dropLat, dropLng;
     public Instant createdAt = Instant.now();
     public Instant readyAt;
+    public Instant acceptedAt, assignedAt, pickedUpAt, deliveredAt;
 }

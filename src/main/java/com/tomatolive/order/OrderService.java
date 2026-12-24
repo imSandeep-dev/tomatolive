@@ -5,6 +5,7 @@ import java.time.Instant;
 import java.util.Objects;
 
 import com.tomatolive.dispatch.DispatchQueue;
+import com.tomatolive.tracking.TrackingService;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -15,10 +16,12 @@ public class OrderService {
 
     private final OrderRepository orders;
     private final DispatchQueue queue;
+    private final TrackingService tracking;
 
-    OrderService(OrderRepository orders, DispatchQueue queue) {
+    OrderService(OrderRepository orders, DispatchQueue queue, TrackingService tracking) {
         this.orders = orders;
         this.queue = queue;
+        this.tracking = tracking;
     }
 
     @Transactional
@@ -56,12 +59,21 @@ public class OrderService {
             throw new ApiException(HttpStatus.CONFLICT, "Payment not received");
 
         o.status = next;
+        Instant now = Instant.now();
+        switch (next) {
+            case ACCEPTED -> o.acceptedAt = now;
+            case READY -> o.readyAt = now;
+            case PICKED_UP -> o.pickedUpAt = now;
+            case DELIVERED -> o.deliveredAt = now;
+            default -> { }
+        }
         if (next == OrderStatus.READY) {
-            o.readyAt = Instant.now();
             TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
                 @Override public void afterCommit() { queue.push(id); }
             });
-        }        return o;
+        }
+        tracking.publishAfterCommit(id);
+        return o;
     }
 
     public void requireAccess(FoodOrder o, Long userId, String role) {

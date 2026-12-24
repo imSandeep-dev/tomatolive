@@ -16,7 +16,8 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 
     @ExceptionHandler(ApiException.class)
     ResponseEntity<Object> api(ApiException e) {
-        return ResponseEntity.status(e.status).body(body(e.status.value(), e.getMessage()));
+        return ResponseEntity.status(e.status).contentType(MediaType.APPLICATION_JSON)
+                .body(body(e.status.value(), e.getMessage()));
     }
 
     @ExceptionHandler(AccessDeniedException.class)

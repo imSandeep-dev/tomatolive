@@ -24,6 +24,15 @@ public class LocationService {
         redis.opsForZSet().add(SEEN, id, System.currentTimeMillis());
     }
 
+    /** Latest {lat, lng}, or null if the rider is offline. */
+    public double[] position(long riderId) {
+        Double seen = redis.opsForZSet().score(SEEN, String.valueOf(riderId));
+        if (seen == null || seen < System.currentTimeMillis() - OFFLINE_MS) return null;
+        var p = redis.opsForGeo().position(GEO, String.valueOf(riderId));
+        if (p == null || p.isEmpty() || p.get(0) == null) return null;
+        return new double[]{p.get(0).getY(), p.get(0).getX()};
+    }
+
     public List<Nearby> nearby(double lat, double lng, double radiusKm, int limit) {
         var found = redis.opsForGeo().search(GEO, GeoReference.fromCoordinate(lng, lat),
                 new Distance(radiusKm, Metrics.KILOMETERS),

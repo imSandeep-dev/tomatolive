@@ -21,4 +21,8 @@ public interface OrderRepository extends JpaRepository<FoodOrder, Long> {
           and not exists (select 1 from Offer f where f.orderId = o.id
                           and f.status = :offered and f.expiresAt > :now)""")
     List<Long> findDispatchable(OrderStatus ready, OfferStatus offered, Instant now);
+
+    List<FoodOrder> findByRiderIdAndStatusIn(Long riderId, Collection<OrderStatus> statuses);
+    Optional<FoodOrder> findFirstByCustomerIdOrderByIdDesc(Long customerId);
+    List<FoodOrder> findTop100ByStatusNotInOrderByIdDesc(Collection<OrderStatus> statuses);
 }
