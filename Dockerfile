@@ -7,4 +7,4 @@ RUN for i in 1 2 3; do mvn -s settings.xml -q -B -DskipTests package && exit 0; 
 
 FROM eclipse-temurin:21-jre
 COPY --from=build /app/target/*.jar /app.jar
-ENTRYPOINT ["java","-jar","/app.jar"]
+ENTRYPOINT ["java","-XX:MaxRAMPercentage=65","-XX:+UseSerialGC","-Xss512k","-jar","/app.jar"]

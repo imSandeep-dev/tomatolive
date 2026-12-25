@@ -17,4 +17,13 @@ public class DispatchQueue {
         String v = redis.opsForList().rightPop(KEY, Duration.ofSeconds(2));
         return v == null ? null : Long.valueOf(v);
     }
+
+    public void pushOnce(Long orderId) {
+        Boolean first = redis.opsForValue()
+                .setIfAbsent("dispatch:pending:" + orderId, "1", Duration.ofSeconds(10));
+        if (Boolean.TRUE.equals(first)) push(orderId);
+    }
+
+    void done(Long orderId) { redis.delete("dispatch:pending:" + orderId); }
+
 }

@@ -25,4 +25,7 @@ public interface OrderRepository extends JpaRepository<FoodOrder, Long> {
     List<FoodOrder> findByRiderIdAndStatusIn(Long riderId, Collection<OrderStatus> statuses);
     Optional<FoodOrder> findFirstByCustomerIdOrderByIdDesc(Long customerId);
     List<FoodOrder> findTop100ByStatusNotInOrderByIdDesc(Collection<OrderStatus> statuses);
+
+    @Query("select o.riderId, count(o) from FoodOrder o where o.riderId in :ids and o.status in :st group by o.riderId")
+    List<Object[]> loads(Collection<Long> ids, Collection<OrderStatus> st);
 }

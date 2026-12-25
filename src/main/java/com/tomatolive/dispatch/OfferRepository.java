@@ -19,4 +19,7 @@ public interface OfferRepository extends JpaRepository<Offer, Long> {
     @Modifying @Transactional
     @Query("update Offer o set o.status = :expired where o.status = :offered and o.expiresAt <= :now")
     int expireOld(OfferStatus offered, OfferStatus expired, Instant now);
+
+    @Query("select o.riderId, count(o) from Offer o where o.riderId in :ids and o.status = :s and o.expiresAt > :now group by o.riderId")
+    List<Object[]> liveOffers(Collection<Long> ids, OfferStatus s, Instant now);
 }

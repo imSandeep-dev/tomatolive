@@ -6,6 +6,7 @@ import com.tomatolive.common.ApiException;
 import com.tomatolive.location.LocationService;
 import com.tomatolive.order.*;
 import com.tomatolive.tracking.TrackingService;
+import com.tomatolive.user.User;
 import com.tomatolive.user.UserRepository;
 import java.time.Instant;
 import java.util.*;
@@ -51,7 +52,9 @@ public class DispatchService {
         while (true) {
             try {
                 Long id = queue.pop();
-                if (id != null) dispatch(id);
+                if (id != null) {
+                    try { dispatch(id); } finally { queue.done(id); }
+                }
             } catch (Exception e) {
                 log.warn("dispatch worker error: {}", e.toString());
                 try { Thread.sleep(1000); } catch (InterruptedException ie) { return; }
@@ -59,15 +62,24 @@ public class DispatchService {
         }
     }
 
-    /** Offers the order to the nearest eligible rider who has not been offered it yet. */
     void dispatch(Long orderId) {
         var order = orders.findById(orderId).orElse(null);
         if (order == null || order.status != READY || order.riderId != null || order.pickupLat == null) return;
         Set<Long> tried = offers.findByOrderId(orderId).stream()
                 .map(o -> o.riderId).collect(Collectors.toSet());
-        for (var c : location.nearby(order.pickupLat, order.pickupLng, RADIUS_KM, 20)) {
-            if (tried.contains(c.riderId())) continue;
-            if (Boolean.TRUE.equals(tx.execute(s -> tryOffer(orderId, c.riderId())))) return;
+        var near = location.nearby(order.pickupLat, order.pickupLng, RADIUS_KM, 20);
+        if (near.isEmpty()) return;
+        var ids = near.stream().map(LocationService.Nearby::riderId).toList();
+        Map<Long, Long> load = new HashMap<>();
+        orders.loads(ids, List.of(READY, PICKED_UP)).forEach(r -> load.merge((Long) r[0], (Long) r[1], Long::sum));
+        offers.liveOffers(ids, OfferStatus.OFFERED, Instant.now())
+                .forEach(r -> load.merge((Long) r[0], (Long) r[1], Long::sum));
+        Map<Long, Integer> cap = users.findAllById(ids).stream().collect(Collectors.toMap(
+                User::getId, u -> u.getCapacity() == null ? 0 : u.getCapacity()));
+        for (var c : near) {
+            Long rid = c.riderId();
+            if (tried.contains(rid) || load.getOrDefault(rid, 0L) >= cap.getOrDefault(rid, 0)) continue;
+            if (Boolean.TRUE.equals(tx.execute(s -> tryOffer(orderId, rid)))) return;
         }
     }
 
@@ -113,6 +125,6 @@ public class DispatchService {
     void sweep() {
         Instant now = Instant.now();
         offers.expireOld(OfferStatus.OFFERED, OfferStatus.EXPIRED, now);
-        orders.findDispatchable(READY, OfferStatus.OFFERED, now).forEach(queue::push);
+        orders.findDispatchable(READY, OfferStatus.OFFERED, now).forEach(queue::pushOnce);
     }
 }
