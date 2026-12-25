@@ -8,6 +8,7 @@ const pick = (xs) => xs[Math.floor(Math.random() * xs.length)];
 const a = await actors(RIDERS, 10, 50, 2);
 const acceptedBy = new Map(); // orderId -> riders whose accept returned 200
 const active = new Map();
+const mine = new Set();
 let maxActive = 0, delivered = 0, placed = 0, failedOrders = 0, stop = false;
 console.log(`Simulating ${ORDERS} orders and ${RIDERS} riders over ${MINUTES} min...`);
 
@@ -15,9 +16,9 @@ async function deliver(r, id) {
     await sleep(2000);
     await api("POST", `/api/orders/${id}/status`, { token: r.token, body: { status: "PICKED_UP" } });
     await sleep(3000);
+    active.set(r.id, active.get(r.id) - 1);   // free our slot just before the server frees its own
     const d = await api("POST", `/api/orders/${id}/status`, { token: r.token, body: { status: "DELIVERED" } });
-    if (d.status === 200) delivered++;
-    active.set(r.id, active.get(r.id) - 1);
+    if (d.status === 200 && mine.has(id)) delivered++;
 }
 
 async function riderLoop(r) {
@@ -48,7 +49,10 @@ async function orderFlow() {
     await sleep(Math.random() * MINUTES * 60_000);
     const rest = pick(a.restaurants);
     const o = await placeOrder(pick(a.customers), rest);
-    if (!o?.id) { failedOrders++; return; }
+    if (!o?.id) {
+        mine.add(o.id);
+        failedOrders++; return;
+    }
     await sleep(500 + Math.random() * 1500);
     await makeReady(o, rest);
     placed++;
