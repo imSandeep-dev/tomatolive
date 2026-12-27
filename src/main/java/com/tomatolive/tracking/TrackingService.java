@@ -81,7 +81,7 @@ public class TrackingService {
 
     private void send(SseEmitter e, Snapshot s, Runnable onFail) {
         try {
-            e.send(SseEmitter.event().name("update").data(s, MediaType.APPLICATION_JSON));
+            e.send(SseEmitter.event().data(s, MediaType.APPLICATION_JSON));
         } catch (IOException | IllegalStateException ex) {
             onFail.run();
         }

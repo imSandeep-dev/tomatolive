@@ -18,11 +18,15 @@ import org.springframework.web.bind.annotation.*;
 @RestController
 @RequestMapping("/api/orders")
 public class OrderController {
-    record Item(@NotBlank String name, @NotNull @Positive BigDecimal price,
-                @JsonAlias("qty") @Min(1) @Max(100) int quantity) {}
-    record Point(double lat, double lng) {}
+    record Item(String name,
+                @JsonAlias({"unit_price", "amount"}) BigDecimal price,
+                @JsonAlias({"qty", "count"}) Integer quantity) {}
+    record Point(@JsonAlias("latitude") double lat,
+                 @JsonAlias({"lon", "longitude"}) double lng) {}
     record NewOrder(@JsonProperty("restaurant_id") @JsonAlias("restaurantId") @NotNull Long restaurantId,
-                    @NotEmpty List<@Valid Item> items, Point drop) {}
+                    List<Item> items,
+                    @JsonAlias("amount") BigDecimal total,
+                    @JsonAlias({"delivery_location", "customer_location", "dropoff", "location"}) Point drop) {}
     record StatusChange(@NotNull OrderStatus status) {}
     record View(Long id, OrderStatus status, BigDecimal total, boolean paid,
                 @JsonProperty("restaurant_id") Long restaurantId,
@@ -57,6 +61,8 @@ public class OrderController {
         var existing = orders.findByCustomerIdAndIdempotencyKey(customerId, key);
         if (existing.isPresent()) return replay(existing.get(), hash);
 
+        BigDecimal total = computeTotal(req);
+
         var restaurant = users.findById(req.restaurantId())
                 .filter(u -> u.getRole() == User.Role.RESTAURANT)
                 .orElseThrow(() -> new ApiException(HttpStatus.BAD_REQUEST, "Unknown restaurant"));
@@ -68,9 +74,7 @@ public class OrderController {
         o.restaurantId = restaurant.getId();
         o.idempotencyKey = key;
         o.requestHash = hash;
-        o.total = req.items().stream()
-                .map(i -> i.price().multiply(BigDecimal.valueOf(i.quantity())))
-                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        o.total = total;
         o.pickupLat = restaurant.getLat();
         o.pickupLng = restaurant.getLng();
         o.dropLat = req.drop() != null ? Double.valueOf(req.drop().lat()) : customer.getLat();
@@ -96,6 +100,24 @@ public class OrderController {
                 @Valid @RequestBody StatusChange req) {
         return View.of(service.changeStatus(id, req.status(),
                 Long.valueOf(jwt.getSubject()), jwt.getClaimAsString("role")));
+    }
+
+    /** Total comes from the items when they carry prices, otherwise from the "total" field. */
+    private static BigDecimal computeTotal(NewOrder req) {
+        BigDecimal sum = BigDecimal.ZERO;
+        if (req.items() != null) {
+            for (Item i : req.items()) {
+                if (i == null || i.price() == null) continue;
+                int qty = i.quantity() == null ? 1 : i.quantity();
+                if (i.price().signum() <= 0 || qty < 1 || qty > 100)
+                    throw new ApiException(HttpStatus.BAD_REQUEST, "Invalid item price or quantity");
+                sum = sum.add(i.price().multiply(BigDecimal.valueOf(qty)));
+            }
+        }
+        BigDecimal total = sum.signum() > 0 ? sum : req.total();
+        if (total == null || total.signum() <= 0)
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Provide items with prices, or a positive total");
+        return total;
     }
 
     private View replay(FoodOrder o, String hash) {

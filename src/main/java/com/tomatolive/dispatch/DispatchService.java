@@ -24,7 +24,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 @Service
 public class DispatchService {
     private static final Logger log = LoggerFactory.getLogger(DispatchService.class);
-    static final int RADIUS_KM = 5, OFFER_SECONDS = 30, WORKERS = 4;
+    static final int RADIUS_KM = 5, OFFER_SECONDS = 30, WORKERS = 4, SKIP_SECONDS = 120;
 
     private final OrderRepository orders;
     private final OfferRepository offers;
@@ -35,7 +35,8 @@ public class DispatchService {
     private final TrackingService tracking;
 
     DispatchService(OrderRepository orders, OfferRepository offers, UserRepository users,
-                    LocationService location, DispatchQueue queue, PlatformTransactionManager tm, TrackingService tracking) {
+                    LocationService location, DispatchQueue queue, PlatformTransactionManager tm,
+                    TrackingService tracking) {
         this.orders = orders; this.offers = offers; this.users = users;
         this.location = location; this.queue = queue;
         this.tx = new TransactionTemplate(tm);
@@ -62,11 +63,17 @@ public class DispatchService {
         }
     }
 
+    /** Offers the order to the nearest eligible rider who has not recently been offered it. */
     void dispatch(Long orderId) {
         var order = orders.findById(orderId).orElse(null);
         if (order == null || order.status != READY || order.riderId != null || order.pickupLat == null) return;
+
+        // A rider who let an offer lapse is skipped for 2 minutes, then becomes eligible again.
+        Instant recent = Instant.now().minusSeconds(SKIP_SECONDS);
         Set<Long> tried = offers.findByOrderId(orderId).stream()
+                .filter(o -> o.createdAt.isAfter(recent))
                 .map(o -> o.riderId).collect(Collectors.toSet());
+
         var near = location.nearby(order.pickupLat, order.pickupLng, RADIUS_KM, 20);
         if (near.isEmpty()) return;
         var ids = near.stream().map(LocationService.Nearby::riderId).toList();

@@ -31,8 +31,8 @@ public class RateLimitFilter extends OncePerRequestFilter {
     private int limitFor(HttpServletRequest req) {
         if (!"POST".equals(req.getMethod())) return 0;
         return switch (req.getRequestURI()) {
-            case "/api/auth/login" -> 30;      // per IP per minute
-            case "/api/support/ask" -> 20;
+            case "/api/auth/login" -> 60;      // per IP per minute
+            case "/api/support/ask" -> 60;
             default -> 0;
         };
     }

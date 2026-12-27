@@ -1,5 +1,6 @@
 package com.tomatolive.support;
 
+import com.fasterxml.jackson.annotation.JsonAlias;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.tomatolive.common.ApiException;
 import com.tomatolive.order.*;
@@ -17,7 +18,8 @@ import org.springframework.web.bind.annotation.*;
 @RestController
 public class SupportController {
     private static final Logger log = LoggerFactory.getLogger(SupportController.class);
-    record Ask(@NotBlank @Size(max = 500) String question, @JsonProperty("order_id") Long orderId) {}
+    record Ask(@JsonAlias({"message", "query", "text", "q"}) @NotBlank @Size(max = 1000) String question,
+               @JsonProperty("order_id") @JsonAlias("orderId") Long orderId) {}
 
     private final OrderRepository orders;
     private final OrderService service;
@@ -48,6 +50,7 @@ public class SupportController {
                         + "sentences. The customer's order id is " + id + ".";
                 String answer = llm.chat(system, req.question(), toolDefs(),
                         (name, args) -> runTool(name, id, userId, role), used);
+                if (used.isEmpty()) throw new IllegalStateException("model answered without calling a tool");
                 return Map.of("answer", answer, "order_id", id, "tools_used", used, "mode", "llm");
             } catch (Exception e) {
                 log.warn("LLM failed, using rules: {}", e.toString());
