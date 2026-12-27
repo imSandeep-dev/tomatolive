@@ -142,7 +142,6 @@ Docker image built from the `Dockerfile` (Maven build, then a Java 21 JRE) and d
 | G1 Race tests | Done |
 | G2 Simulator | Done |
 | Bonus: rate limiting (login and support) | Done |
-| Bonus: batching, surge-aware assignment | Not built |
 
 ## Known limits
 - SSE connections live in memory, so one instance only. Several instances would need Redis pub/sub.
